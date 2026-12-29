@@ -34,10 +34,6 @@ data class NutritionFacts(
     val fiberG: Double? = null,
     val saltG: Double = 0.0
 ) {
-    /**
-     * Normalizes all values to per-100g so two products with different serving sizes
-     * (e.g. 1 slice 18g vs 100g) can be compared fairly.
-     */
     fun per100g(): NutritionFacts {
         val base = if (servingSizeGrams > 0.0) servingSizeGrams else 100.0
         val factor = 100.0 / base
@@ -76,6 +72,17 @@ data class NutritionFacts(
 }
 
 @Serializable
+enum class HealthFocus(
+    val label: String,
+    val shortHint: String
+) {
+    LDL_MANAGEMENT("LDL Management", "Low sat/trans fat, high soluble fiber"),
+    HIGH_FIBER("High Fiber", "Prioritize >= 5g fiber / 100g"),
+    LOW_SODIUM("Low Sodium", "Stricter salt cap (< 1.0g / 100g)"),
+    HIGH_PROTEIN("High Protein", "Boost protein-to-calorie ratio")
+}
+
+@Serializable
 enum class HealthGrade(val label: String) {
     A("A"),
     B("B"),
@@ -96,20 +103,20 @@ enum class FiberLevel(val label: String) {
     HIGH("High Fiber"),
     MODERATE("Moderate Fiber"),
     LOW("Low Fiber"),
-    UNLISTED("Fiber Not Listed")
+    UNLISTED("Unlisted")
 }
 
 @Serializable
 enum class FatQuality(val label: String) {
     HEALTHY("Healthy Fats"),
     BALANCED("Balanced Fat"),
-    SATURATED_HEAVY("High Saturated Fat"),
-    TRANS_FAT_WARNING("Trans / Industrial Fat")
+    SATURATED_HEAVY("High Sat. Fat"),
+    TRANS_FAT_WARNING("Trans / Industrial")
 }
 
 @Serializable
 enum class ProcessingLevel(val novaGroup: Int, val label: String) {
-    UNPROCESSED(1, "Unprocessed / Whole"),
+    UNPROCESSED(1, "Whole Food"),
     MINIMALLY_PROCESSED(2, "Minimally Processed"),
     PROCESSED(3, "Processed"),
     ULTRA_PROCESSED(4, "Ultra-Processed")
@@ -117,10 +124,25 @@ enum class ProcessingLevel(val novaGroup: Int, val label: String) {
 
 @Serializable
 enum class DietSuitability(val label: String) {
-    GREAT_FOR_DIET("Diet-Friendly"),
-    MODERATE("Moderate / Watch Portion"),
-    NOT_IDEAL("Not Ideal for Diet")
+    GREAT_FOR_DIET("Fits Plan"),
+    MODERATE("Moderate Fit"),
+    NOT_IDEAL("Not Ideal")
 }
+
+@Serializable
+data class ScoreFactor(
+    val label: String,
+    val valueText: String,
+    val pointsDelta: Int,
+    val isPositive: Boolean,
+    val isNeutral: Boolean = false
+)
+
+@Serializable
+data class DietCheckItem(
+    val label: String,
+    val passed: Boolean
+)
 
 @Serializable
 data class NutritionAssessment(
@@ -130,7 +152,10 @@ data class NutritionAssessment(
     val fiberLevel: FiberLevel,
     val fatQuality: FatQuality,
     val processingLevel: ProcessingLevel,
+    val processingTriggers: List<String> = emptyList(),
     val dietSuitability: DietSuitability,
+    val scoreFactors: List<ScoreFactor> = emptyList(),
+    val dietChecks: List<DietCheckItem> = emptyList(),
     val highlights: List<String>,
     val warnings: List<String>
 )
@@ -229,7 +254,8 @@ data class TdeeProfile(
     val bmrKcal: Double = 1653.5,
     val activityLevel: ActivityLevel = ActivityLevel.LIGHT,
     val dietGoal: DietGoal = DietGoal.MILD_CUT,
-    val mealsPerDay: Int = 3
+    val mealsPerDay: Int = 3,
+    val healthFocuses: List<HealthFocus> = emptyList()
 ) {
     val tdeeKcal: Double
         get() = bmrKcal * activityLevel.multiplier
@@ -239,6 +265,12 @@ data class TdeeProfile(
 
     val mealTargetKcal: Double
         get() = dailyTargetKcal / mealsPerDay.coerceAtLeast(1)
+
+    val mealTargetMinKcal: Double
+        get() = mealTargetKcal * 0.85
+
+    val mealTargetMaxKcal: Double
+        get() = mealTargetKcal * 1.15
 }
 
 @Serializable
@@ -249,15 +281,32 @@ enum class CalorieStatus(val label: String) {
 }
 
 @Serializable
+data class IngredientContribution(
+    val name: String,
+    val grams: Double,
+    val caloriesKcal: Double,
+    val proteinG: Double,
+    val fatG: Double,
+    val fiberG: Double,
+    val saltG: Double,
+    val linkedProductName: String? = null
+)
+
+@Serializable
 data class RecipeNutritionTotals(
     val perServingCalories: Double,
     val perServingProteinG: Double,
     val perServingFatG: Double,
+    val perServingSatFatG: Double,
     val perServingCarbsG: Double,
     val perServingFiberG: Double,
     val perServingSaltG: Double,
     val status: CalorieStatus,
-    val mealTargetKcal: Double
+    val mealTargetKcal: Double,
+    val mealTargetMinKcal: Double,
+    val mealTargetMaxKcal: Double,
+    val calorieDeltaFromTarget: Double,
+    val contributions: List<IngredientContribution> = emptyList()
 )
 
 @Serializable

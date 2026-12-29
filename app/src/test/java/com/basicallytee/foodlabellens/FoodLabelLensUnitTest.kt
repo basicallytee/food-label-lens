@@ -128,4 +128,30 @@ class FoodLabelLensUnitTest {
         assertTrue(swap.fiberDeltaG > 10.0)
         assertTrue(swap.improvesTdeeGoal)
     }
+
+    @Test
+    fun ldlAndHighFiberFocusAdjustsScoreAndPopulatesBreakdownFactors() {
+        val highSatFood = ScannedProduct(
+            id = "fatty_ham",
+            name = "Fatty Processed Ham",
+            category = FoodCategory.HAM_DELI,
+            nutrition = NutritionFacts(100.0, "100g", 220.0, 14.0, 16.0, 6.5, 0.0, 2.0, 1.0, 0.0, 2.2),
+            ingredientsRaw = "豚肉 / 発色剤(亜硝酸Na), リン酸塩(Na)",
+            detectedAdditives = listOf("発色剤(亜硝酸Na)", "リン酸塩(Na)")
+        )
+
+        val defaultAssess = NutritionScoringEngine.assess(highSatFood)
+        val ldlAssess = NutritionScoringEngine.assess(
+            highSatFood,
+            listOf(
+                com.basicallytee.foodlabellens.model.HealthFocus.LDL_MANAGEMENT,
+                com.basicallytee.foodlabellens.model.HealthFocus.HIGH_FIBER
+            )
+        )
+
+        assertTrue(ldlAssess.score < defaultAssess.score)
+        assertTrue(ldlAssess.scoreFactors.isNotEmpty())
+        assertTrue(ldlAssess.processingTriggers.any { it.contains("亜硝酸") })
+        assertTrue(ldlAssess.dietChecks.any { !it.passed })
+    }
 }

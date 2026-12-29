@@ -11,6 +11,7 @@ import com.basicallytee.foodlabellens.model.ActivityLevel
 import com.basicallytee.foodlabellens.model.AppDataSnapshot
 import com.basicallytee.foodlabellens.model.DietGoal
 import com.basicallytee.foodlabellens.model.FoodCategory
+import com.basicallytee.foodlabellens.model.HealthFocus
 import com.basicallytee.foodlabellens.model.NutritionAssessment
 import com.basicallytee.foodlabellens.model.NutritionFacts
 import com.basicallytee.foodlabellens.model.ProductComparison
@@ -178,8 +179,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         labelText: String
     ) {
         val snap = _uiState.value.snapshot
-        val assessment = NutritionScoringEngine.assess(candidate)
-        val comparison = NutritionScoringEngine.compareWithCategory(candidate, snap.products)
+        val focuses = snap.tdeeProfile.healthFocuses
+        val assessment = NutritionScoringEngine.assess(candidate, focuses)
+        val comparison = NutritionScoringEngine.compareWithCategory(candidate, snap.products, focuses)
         val suggestions = RecipeAndTdeeEngine.suggestRecipesFor(candidate)
         val productsById = snap.products.associateBy { it.id }
         val swaps = RecipeAndTdeeEngine.compareRecipeSwaps(
@@ -327,7 +329,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         bmrKcal: Double,
         activityLevel: ActivityLevel,
         dietGoal: DietGoal,
-        mealsPerDay: Int
+        mealsPerDay: Int,
+        healthFocuses: List<HealthFocus> = _uiState.value.snapshot.tdeeProfile.healthFocuses
     ) {
         updateSnapshot { snap ->
             snap.copy(
@@ -335,16 +338,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     bmrKcal = bmrKcal.coerceIn(800.0, 5000.0),
                     activityLevel = activityLevel,
                     dietGoal = dietGoal,
-                    mealsPerDay = mealsPerDay.coerceIn(1, 6)
+                    mealsPerDay = mealsPerDay.coerceIn(1, 6),
+                    healthFocuses = healthFocuses
                 )
             )
         }
-        // Re-evaluate any active scan draft against new TDEE
+        // Re-evaluate any active scan draft against new Health Plan
         val draft = _uiState.value.scanDraft.draftProduct
         if (draft != null) {
             applyDraftProduct(draft, _uiState.value.scanDraft.frontOcrText, _uiState.value.scanDraft.labelOcrText)
         }
-        showBanner("Updated TDEE profile")
+        showBanner("Saved Health Plan")
     }
 
     fun exportJsonString(): String = repository.exportToJsonString(_uiState.value.snapshot)

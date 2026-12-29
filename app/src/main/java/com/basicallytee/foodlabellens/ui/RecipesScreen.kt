@@ -2,6 +2,7 @@ package com.basicallytee.foodlabellens.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Upload
@@ -48,11 +50,11 @@ import androidx.compose.ui.unit.dp
 import com.basicallytee.foodlabellens.engine.RecipeAndTdeeEngine
 import com.basicallytee.foodlabellens.model.CalorieStatus
 import com.basicallytee.foodlabellens.model.FoodCategory
-import com.basicallytee.foodlabellens.ui.theme.AmberWarn
+import com.basicallytee.foodlabellens.model.RecipeNutritionTotals
+import com.basicallytee.foodlabellens.model.SavedRecipe
 import com.basicallytee.foodlabellens.ui.theme.CrimsonBad
 import com.basicallytee.foodlabellens.ui.theme.ForestGreen
 import com.basicallytee.foodlabellens.ui.theme.InfoBlue
-import com.basicallytee.foodlabellens.ui.theme.SoftAmber
 import com.basicallytee.foodlabellens.ui.theme.SoftBlue
 import com.basicallytee.foodlabellens.ui.theme.SoftMint
 import com.basicallytee.foodlabellens.ui.theme.SoftRed
@@ -68,6 +70,7 @@ fun RecipesScreen(
     val snap = uiState.snapshot
     val productsById = remember(snap.products) { snap.products.associateBy { it.id } }
     var showAddDialog by remember { mutableStateOf(false) }
+    var selectedRecipeDetail by remember { mutableStateOf<Pair<SavedRecipe, RecipeNutritionTotals>?>(null) }
 
     val importJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -95,22 +98,31 @@ fun RecipesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                text = "Saved Recipes (Local JSON)",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Meal target: ${snap.tdeeProfile.mealTargetKcal.roundToInt()} kcal / meal (Daily: ${snap.tdeeProfile.dailyTargetKcal.roundToInt()} kcal). Scan any product in the Scan tab to test swapping it into these recipes.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Recipes",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Target: ${snap.tdeeProfile.mealTargetMinKcal.roundToInt()}–${snap.tdeeProfile.mealTargetMaxKcal.roundToInt()} kcal / meal",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ForestGreen,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { showAddDialog = true }) {
                     Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Recipe")
+                    Text("Add")
                 }
                 OutlinedButton(onClick = { importJsonLauncher.launch(arrayOf("application/json", "text/*")) }) {
                     Icon(Icons.Default.Upload, null, modifier = Modifier.size(16.dp))
@@ -128,7 +140,7 @@ fun RecipesScreen(
         if (snap.recipes.isEmpty()) {
             item {
                 Text(
-                    text = "No saved recipes yet. Add one or import a recipes JSON file.",
+                    text = "No recipes yet. Add one or import a JSON file.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 16.dp)
                 )
@@ -144,13 +156,15 @@ fun RecipesScreen(
             }
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { selectedRecipeDetail = recipe to totals },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -164,47 +178,45 @@ fun RecipesScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${totals.perServingCalories.roundToInt()} kcal / serving · ${recipe.servings} serving(s)",
+                                text = "${totals.perServingCalories.roundToInt()} kcal · P ${fmt1(totals.perServingProteinG)}g · F ${fmt1(totals.perServingFatG)}g · Fiber ${fmt1(totals.perServingFiberG)}g",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = fg
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { viewModel.deleteRecipe(recipe.id) }) {
-                            Icon(Icons.Default.Delete, "Delete recipe", modifier = Modifier.size(20.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            StatusPill(totals.status.label, bg, fg)
+                            IconButton(onClick = { viewModel.deleteRecipe(recipe.id) }) {
+                                Icon(Icons.Default.Delete, "Delete recipe", modifier = Modifier.size(18.dp))
+                            }
+                            Icon(
+                                Icons.Default.ChevronRight,
+                                contentDescription = "Details",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatusPill(totals.status.label, bg, fg)
-                        StatusPill(
-                            text = "P ${fmt1(totals.perServingProteinG)}g · F ${fmt1(totals.perServingFatG)}g · Fiber ${fmt1(totals.perServingFiberG)}g · Salt ${fmt1(totals.perServingSaltG)}g",
-                            bg = SoftAmber.copy(alpha = 0.4f),
-                            fg = AmberWarn
-                        )
-                    }
-
-                    recipe.ingredients.forEach { ing ->
-                        val linked = ing.linkedProductId?.let { productsById[it]?.name }
-                        Text(
-                            text = "• ${ing.name} (${ing.grams.roundToInt()}g)${if (linked != null) " — linked: $linked" else ""}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    if (recipe.notes.isNotBlank()) {
-                        Text(
-                            text = recipe.notes,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    // Clean visual range bar showing exactly why it is Under / On Target / Over
+                    CalorieRangeBar(
+                        calories = totals.perServingCalories,
+                        minTarget = totals.mealTargetMinKcal,
+                        maxTarget = totals.mealTargetMaxKcal,
+                        status = totals.status
+                    )
                 }
             }
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+
+    selectedRecipeDetail?.let { (recipe, totals) ->
+        RecipeDetailSheet(
+            recipe = recipe,
+            totals = totals,
+            profile = snap.tdeeProfile,
+            onDismiss = { selectedRecipeDetail = null }
+        )
     }
 
     if (showAddDialog) {
@@ -239,11 +251,11 @@ private fun AddRecipeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Past Recipe") },
+        title = { Text("Add Recipe") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Recipe Title (e.g. Aglio e Olio)") }, singleLine = true)
-                OutlinedTextField(value = ingName, onValueChange = { ingName = it }, label = { Text("Main Ingredient (e.g. Spaghetti)") }, singleLine = true)
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Recipe Title") }, singleLine = true)
+                OutlinedTextField(value = ingName, onValueChange = { ingName = it }, label = { Text("Main Ingredient") }, singleLine = true)
                 Box {
                     OutlinedButton(onClick = { catExpanded = true }) {
                         Text("Category: ${category.displayName}")

@@ -3,6 +3,7 @@ package com.basicallytee.foodlabellens.engine
 import com.basicallytee.foodlabellens.model.CalorieStatus
 import com.basicallytee.foodlabellens.model.DietGoal
 import com.basicallytee.foodlabellens.model.FoodCategory
+import com.basicallytee.foodlabellens.model.IngredientContribution
 import com.basicallytee.foodlabellens.model.NutritionFacts
 import com.basicallytee.foodlabellens.model.RecipeIngredient
 import com.basicallytee.foodlabellens.model.RecipeNutritionTotals
@@ -15,7 +16,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Offline recipe recommendation, TDEE calorie evaluation, and ingredient-swap comparison engine.
+ * Offline recipe recommendation, meal calorie range evaluation, and ingredient-swap comparison engine.
  */
 object RecipeAndTdeeEngine {
 
@@ -209,9 +210,13 @@ object RecipeAndTdeeEngine {
         var totalCal = 0.0
         var totalProtein = 0.0
         var totalFat = 0.0
+        var totalSatFat = 0.0
         var totalCarbs = 0.0
         var totalFiber = 0.0
         var totalSalt = 0.0
+
+        val servings = recipe.servings.coerceAtLeast(1).toDouble()
+        val contributions = mutableListOf<IngredientContribution>()
 
         for (ing in recipe.ingredients) {
             val linked = ing.linkedProductId?.let { productsById[it] }
@@ -220,18 +225,33 @@ object RecipeAndTdeeEngine {
             totalCal += scaled.caloriesKcal
             totalProtein += scaled.proteinG
             totalFat += scaled.fatG
+            totalSatFat += scaled.saturatedFatG ?: 0.0
             totalCarbs += scaled.carbsG
             totalFiber += scaled.fiberG ?: 0.0
             totalSalt += scaled.saltG
+
+            contributions.add(
+                IngredientContribution(
+                    name = ing.name,
+                    grams = ing.grams / servings,
+                    caloriesKcal = scaled.caloriesKcal / servings,
+                    proteinG = scaled.proteinG / servings,
+                    fatG = scaled.fatG / servings,
+                    fiberG = (scaled.fiberG ?: 0.0) / servings,
+                    saltG = scaled.saltG / servings,
+                    linkedProductName = linked?.name
+                )
+            )
         }
 
-        val servings = recipe.servings.coerceAtLeast(1).toDouble()
         val calPerServing = totalCal / servings
         val mealTarget = tdeeProfile.mealTargetKcal
+        val minTarget = tdeeProfile.mealTargetMinKcal
+        val maxTarget = tdeeProfile.mealTargetMaxKcal
 
         val status = when {
-            calPerServing < mealTarget * 0.85 -> CalorieStatus.UNDER
-            calPerServing > mealTarget * 1.15 -> CalorieStatus.OVER
+            calPerServing < minTarget -> CalorieStatus.UNDER
+            calPerServing > maxTarget -> CalorieStatus.OVER
             else -> CalorieStatus.NORMAL
         }
 
@@ -239,19 +259,19 @@ object RecipeAndTdeeEngine {
             perServingCalories = calPerServing,
             perServingProteinG = totalProtein / servings,
             perServingFatG = totalFat / servings,
+            perServingSatFatG = totalSatFat / servings,
             perServingCarbsG = totalCarbs / servings,
             perServingFiberG = totalFiber / servings,
             perServingSaltG = totalSalt / servings,
             status = status,
-            mealTargetKcal = mealTarget
+            mealTargetKcal = mealTarget,
+            mealTargetMinKcal = minTarget,
+            mealTargetMaxKcal = maxTarget,
+            calorieDeltaFromTarget = calPerServing - mealTarget,
+            contributions = contributions.sortedByDescending { it.caloriesKcal }
         )
     }
 
-    /**
-     * Checks all saved recipes that use an ingredient matching the scanned product's category
-     * and simulates swapping in the newly scanned product to see if calories & macros improve
-     * relative to the user's TDEE goal.
-     */
     fun compareRecipeSwaps(
         scannedProduct: ScannedProduct,
         savedRecipes: List<SavedRecipe>,
@@ -298,13 +318,13 @@ object RecipeAndTdeeEngine {
             val calSign = if (calDelta >= 0) "+" else ""
             val verdictText = when {
                 improvesTdee && calDelta < -5.0 ->
-                    "Improves calories (${calSign}${calDelta.roundToInt()} kcal) toward your ${tdeeProfile.mealTargetKcal.roundToInt()} kcal/meal target"
+                    "Improves calories (${calSign}${calDelta.roundToInt()} kcal) toward ${tdeeProfile.mealTargetKcal.roundToInt()} kcal target"
                 improvesTdee && calDelta > 5.0 ->
-                    "Brings meal closer (${calSign}${calDelta.roundToInt()} kcal) to your ${tdeeProfile.mealTargetKcal.roundToInt()} kcal/meal target"
+                    "Closer to target (${calSign}${calDelta.roundToInt()} kcal vs ${tdeeProfile.mealTargetKcal.roundToInt()} kcal)"
                 abs(calDelta) <= 5.0 && (fiberDelta >= 1.0 || proteinDelta >= 1.5 || saltDelta <= -0.2) ->
-                    "Similar calories, but better macros (${if (fiberDelta >= 1.0) "+${String.format("%.1f", fiberDelta)}g fiber" else if (proteinDelta >= 1.5) "+${String.format("%.1f", proteinDelta)}g protein" else "${String.format("%.1f", saltDelta)}g salt"})"
+                    "Same calories, better macros (${if (fiberDelta >= 1.0) "+${String.format("%.1f", fiberDelta)}g fiber" else if (proteinDelta >= 1.5) "+${String.format("%.1f", proteinDelta)}g protein" else "${String.format("%.1f", saltDelta)}g salt"})"
                 else ->
-                    "Moves calories (${calSign}${calDelta.roundToInt()} kcal) further from your ${tdeeProfile.mealTargetKcal.roundToInt()} kcal/meal target"
+                    "Moves ${calSign}${calDelta.roundToInt()} kcal away from ${tdeeProfile.mealTargetKcal.roundToInt()} kcal target"
             }
 
             results.add(

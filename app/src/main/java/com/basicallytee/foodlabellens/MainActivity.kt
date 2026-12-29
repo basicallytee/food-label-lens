@@ -87,8 +87,8 @@ private fun FoodLabelLensApp(viewModel: MainViewModel = viewModel()) {
                 NavigationBarItem(
                     selected = selectedTab == 3,
                     onClick = { selectedTab = 3 },
-                    icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Goals") },
-                    label = { Text("TDEE") }
+                    icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Plan") },
+                    label = { Text("Plan") }
                 )
             }
         }

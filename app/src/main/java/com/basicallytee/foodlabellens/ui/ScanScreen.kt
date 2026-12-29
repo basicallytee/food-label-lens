@@ -376,6 +376,7 @@ private fun AssessmentResultCard(
     onUpdateProduct: (ScannedProduct) -> Unit
 ) {
     var editing by remember(product.id) { mutableStateOf(false) }
+    var showBreakdown by remember(product.id) { mutableStateOf(false) }
     val per100 = product.nutrition.per100g()
 
     val gradeColor = when (assessment.grade) {
@@ -507,10 +508,15 @@ private fun AssessmentResultCard(
                 )
             }
 
-            TextButton(onClick = { editing = !editing }) {
-                Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (editing) "Hide Quick Edit" else "Fix OCR / Edit Numbers")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { showBreakdown = true }) {
+                    Text("Why this grade?")
+                }
+                TextButton(onClick = { editing = !editing }) {
+                    Icon(Icons.Default.Edit, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (editing) "Hide Edit" else "Edit Numbers")
+                }
             }
 
             if (editing) {
@@ -520,6 +526,14 @@ private fun AssessmentResultCard(
                 })
             }
         }
+    }
+
+    if (showBreakdown) {
+        ProductDetailSheet(
+            product = product,
+            assessment = assessment,
+            onDismiss = { showBreakdown = false }
+        )
     }
 }
 
